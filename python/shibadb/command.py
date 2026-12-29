@@ -200,7 +200,26 @@ class CommandSession:
         out: list[str] = []
         supplied = iter(params)
         for token in tokens:
-            out.append(str(next(supplied)) if token == "?" else token)
+            if token != "?":
+                out.append(token)
+                continue
+            param = next(supplied)
+            if isinstance(param, str):
+                out.append(param)
+            elif isinstance(param, (bytes, bytearray)):
+                try:
+                    out.append(bytes(param).decode("utf-8"))
+                except UnicodeDecodeError:
+                    raise CommandError(
+                        "bound parameter is not valid UTF-8"
+                    ) from None
+            elif isinstance(param, (int, float, bool)):
+                out.append(str(param))
+            else:
+                raise CommandError(
+                    f"unsupported bound parameter type: "
+                    f"{type(param).__name__}"
+                )
         return out
 
     def run(self, command: str, *params: Any) -> Any:
@@ -211,6 +230,10 @@ class CommandSession:
          * into the text.
          */
         """
+        if not isinstance(command, str):
+            raise CommandError(
+                f"command must be a string: {type(command).__name__}"
+            )
         ns_name, rest = self._extract_ns(command)
         try:
             tokens = shlex.split(rest)
@@ -259,7 +282,7 @@ class CommandSession:
     def _verb_ls(
         self, args: list[str], template: Namestring | None, depth: int | None
     ) -> list[tuple[bytes, bytes]]:
-        if not args:
+        if not args or len(args) > 2:
             raise CommandError("ls needs a namespace: 'ls <namespace> [leaf]'")
         namespace = args[0]
         prefix = self._prefix(template, depth)
@@ -322,8 +345,8 @@ class CommandSession:
     def _verb_count(
         self, args: list[str], template: Namestring | None, depth: int | None
     ) -> int:
-        if not args:
-            raise CommandError("count needs a namespace")
+        if not args or len(args) > 2:
+            raise CommandError("count needs 'count <namespace> [leaf]'")
         prefix = self._prefix(template, depth)
         if len(args) > 1:
             prefix += args[1].rstrip(SEP) + SEP

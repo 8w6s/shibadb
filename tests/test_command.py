@@ -92,11 +92,28 @@ def test_extract_ns() -> None:
 
 def test_bind_placeholders() -> None:
     assert CommandSession._bind(["put", "?"], ("v",)) == ["put", "v"]
+    # bytes params decode as UTF-8, never str() into their repr
+    assert CommandSession._bind(["put", "?"], (b"v",)) == ["put", "v"]
 
     with pytest.raises(CommandError):
         CommandSession._bind(["put", "?"], ())
     with pytest.raises(CommandError):
         CommandSession._bind(["put"], ("v",))
+    with pytest.raises(CommandError):
+        CommandSession._bind(["put", "?"], (object(),))
+
+
+def test_run_rejects_malformed_input() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        path = os.path.join(directory, "bad.sdb")
+        with _fixture(path) as database:
+            session = CommandSession(database)
+            # extra arguments are never silently ignored
+            for command in ("ls users vn extra", "count users vn extra"):
+                with pytest.raises(CommandError):
+                    session.run(command)
+            with pytest.raises(CommandError):
+                session.run(None)  # type: ignore[arg-type]
 
 
 def _fixture(path: str) -> Database:
