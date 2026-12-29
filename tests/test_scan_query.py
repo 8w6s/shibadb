@@ -40,6 +40,26 @@ def test_matcher_operators() -> None:
     assert matches_query(doc, {"addr.zip": {"$exists": False}})
     # missing field never matches a concrete value
     assert not matches_query(doc, {"missing": "anything"})
+    # structurally malformed queries raise ValueError, never leak
+    # AttributeError/TypeError/re.error or silently widen ($in substring)
+    for bad_query in (
+        {"name": {"$regex": "[unclosed"}},
+        {"name": {"$regex": 123}},
+        {"age": {"$in": 30}},
+        {"name": {"$in": "alice"}},
+        {"age": {"$nin": None}},
+        {"$or": {"name": "alice"}},
+        {"$and": 123},
+        {"$not": [{"name": "alice"}]},
+        {123: "x"},
+        {"name": {"$exists": "yes"}},
+    ):
+        try:
+            matches_query(doc, bad_query)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"malformed query accepted: {bad_query!r}")
     print("matcher operators: ok")
 
 
