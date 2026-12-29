@@ -1061,6 +1061,9 @@ static sdb_status sdb_object_get(
     uint32_t index;
     size_t produced = 0U;
     sdb_status status;
+    if (value_size_out != NULL) {
+        *value_size_out = 0U;
+    }
     if (value_size_out == NULL
         || (value_out == NULL && value_capacity != 0U)) {
         return SDB_E_INVALID_ARGUMENT;
@@ -5747,6 +5750,9 @@ sdb_status sdb_kv_get(
 )
 {
     sdb_status status;
+    if (value_size_out != NULL) {
+        *value_size_out = 0U;
+    }
     SDB_ENGINE_LOCK_OR_RETURN(database);
     status = sdb_kv_get_unlocked(
         database,
@@ -5821,6 +5827,9 @@ sdb_status sdb_blob_get(
 )
 {
     sdb_status status;
+    if (value_size_out != NULL) {
+        *value_size_out = 0U;
+    }
     SDB_ENGINE_LOCK_OR_RETURN(database);
     status = sdb_blob_get_unlocked(
         database,
@@ -5922,6 +5931,9 @@ sdb_status sdb_document_get(
 )
 {
     sdb_status status;
+    if (document_size_out != NULL) {
+        *document_size_out = 0U;
+    }
     SDB_ENGINE_LOCK_OR_RETURN(database);
     status = sdb_document_get_unlocked(
         database,

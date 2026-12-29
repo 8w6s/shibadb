@@ -94,6 +94,24 @@ int main(void)
                             &got, &got_size) == SDB_E_NOT_FOUND);
     assert(got == NULL && got_size == 0U);
 
+    /* get size_out is zeroed on error, never left as the caller's sentinel */
+    got_size = 777U;
+    assert(sdb_kv_get(db, NS, NS_SIZE, (const uint8_t *)"missing", 7U,
+                      NULL, 0U, &got_size) == SDB_E_NOT_FOUND);
+    assert(got_size == 0U);
+    got_size = 777U;
+    assert(sdb_kv_get(NULL, NS, NS_SIZE, (const uint8_t *)"alpha", 5U,
+                      NULL, 0U, &got_size) == SDB_E_INVALID_ARGUMENT);
+    assert(got_size == 0U);
+    got_size = 777U;
+    assert(sdb_blob_get(NULL, NS, NS_SIZE, (const uint8_t *)"alpha", 5U,
+                        NULL, 0U, &got_size) == SDB_E_INVALID_ARGUMENT);
+    assert(got_size == 0U);
+    got_size = 777U;
+    assert(sdb_document_get(NULL, NS, NS_SIZE, (const uint8_t *)"alpha", 5U,
+                            NULL, 0U, &got_size) == SDB_E_INVALID_ARGUMENT);
+    assert(got_size == 0U);
+
     /* zero-length value: non-NULL buffer, size 0 */
     assert(sdb_kv_put(db, NS, NS_SIZE, (const uint8_t *)"empty", 5U,
                       (const uint8_t *)"", 0U) == SDB_OK);
