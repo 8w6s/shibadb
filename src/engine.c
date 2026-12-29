@@ -5948,6 +5948,9 @@ sdb_status sdb_index_visit(
 )
 {
     sdb_status status;
+    if (match_count_out != NULL) {
+        *match_count_out = 0U;
+    }
     SDB_ENGINE_LOCK_OR_RETURN(database);
     status = sdb_index_visit_unlocked(
         database,
@@ -6544,6 +6547,12 @@ sdb_status sdb_cursor_key(
     const sdb_cursor *cursor, const uint8_t **key_out, size_t *key_size_out
 )
 {
+    if (key_out != NULL) {
+        *key_out = NULL;
+    }
+    if (key_size_out != NULL) {
+        *key_size_out = 0U;
+    }
     if (cursor == NULL || key_out == NULL || key_size_out == NULL) {
         return SDB_E_INVALID_ARGUMENT;
     }
@@ -6559,6 +6568,12 @@ sdb_status sdb_cursor_value(
     const sdb_cursor *cursor, const uint8_t **value_out, size_t *value_size_out
 )
 {
+    if (value_out != NULL) {
+        *value_out = NULL;
+    }
+    if (value_size_out != NULL) {
+        *value_size_out = 0U;
+    }
     if (cursor == NULL || value_out == NULL || value_size_out == NULL) {
         return SDB_E_INVALID_ARGUMENT;
     }
@@ -6578,7 +6593,20 @@ sdb_status sdb_cursor_get(
     size_t *value_size_out
 )
 {
-    sdb_status status = sdb_cursor_key(cursor, key_out, key_size_out);
+    sdb_status status;
+    if (key_out != NULL) {
+        *key_out = NULL;
+    }
+    if (key_size_out != NULL) {
+        *key_size_out = 0U;
+    }
+    if (value_out != NULL) {
+        *value_out = NULL;
+    }
+    if (value_size_out != NULL) {
+        *value_size_out = 0U;
+    }
+    status = sdb_cursor_key(cursor, key_out, key_size_out);
     if (status != SDB_OK) {
         return status;
     }
@@ -6595,6 +6623,12 @@ sdb_status sdb_cursor_read(
     size_t *value_size_out
 )
 {
+    if (key_size_out != NULL) {
+        *key_size_out = 0U;
+    }
+    if (value_size_out != NULL) {
+        *value_size_out = 0U;
+    }
     if (cursor == NULL || key_size_out == NULL || value_size_out == NULL
         || (key_out == NULL && key_capacity != 0U)
         || (value_out == NULL && value_capacity != 0U)) {
@@ -6663,6 +6697,9 @@ sdb_status sdb_kv_scan_prefix(
     sdb_cursor_options cursor_options;
     size_t matches = 0U;
     sdb_status status;
+    if (match_count_out != NULL) {
+        *match_count_out = 0U;
+    }
     if (visitor == NULL || (prefix == NULL && prefix_size != 0U)) {
         return SDB_E_INVALID_ARGUMENT;
     }
@@ -6670,9 +6707,6 @@ sdb_status sdb_kv_scan_prefix(
         && (options->struct_size < (uint32_t)sizeof(*options)
             || options->reverse)) {
         return SDB_E_INVALID_ARGUMENT;
-    }
-    if (match_count_out != NULL) {
-        *match_count_out = 0U;
     }
     status = sdb_snapshot_open(database, &snapshot);
     if (status != SDB_OK) {
@@ -6740,11 +6774,11 @@ sdb_status sdb_list_namespaces(
     size_t emitted = 0U;
     size_t capacity;
     sdb_status status;
-    if (visitor == NULL) {
-        return SDB_E_INVALID_ARGUMENT;
-    }
     if (count_out != NULL) {
         *count_out = 0U;
+    }
+    if (visitor == NULL) {
+        return SDB_E_INVALID_ARGUMENT;
     }
     status = sdb_snapshot_open(database, &snapshot);
     if (status != SDB_OK) {

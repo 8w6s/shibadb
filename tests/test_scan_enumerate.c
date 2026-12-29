@@ -450,8 +450,75 @@ static void test_cursor_reverse_multileaf(void)
     remove_db(path);
 }
 
+static bool index_visitor(void *context, const uint8_t *document_id,
+    size_t document_id_size)
+{
+    (void)context;
+    (void)document_id;
+    (void)document_id_size;
+    return true;
+}
+
+/*
+ * Out-parameters are zeroed on entry, so an early error return never leaves
+ * a caller observing its own uninitialised sentinel (the contract c32f68c
+ * established for backup/compact/verify/migrate).
+ */
+static void test_out_params_zeroed_on_early_error(void)
+{
+    size_t count = 777U;
+    const uint8_t *key = (const uint8_t *)(uintptr_t)0xdeadU;
+    const uint8_t *value = (const uint8_t *)(uintptr_t)0xbeefU;
+    size_t key_size = 777U;
+    size_t value_size = 888U;
+
+    assert(sdb_index_visit(
+        NULL, NS, sizeof(NS) - 1U, NS, sizeof(NS) - 1U,
+        NS, sizeof(NS) - 1U, index_visitor, NULL, &count
+    ) == SDB_E_INVALID_ARGUMENT);
+    assert(count == 0U);
+
+    assert(sdb_cursor_key(NULL, &key, &key_size)
+        == SDB_E_INVALID_ARGUMENT);
+    assert(key == NULL && key_size == 0U);
+
+    assert(sdb_cursor_value(NULL, &value, &value_size)
+        == SDB_E_INVALID_ARGUMENT);
+    assert(value == NULL && value_size == 0U);
+
+    key = (const uint8_t *)(uintptr_t)0xdeadU;
+    value = (const uint8_t *)(uintptr_t)0xbeefU;
+    key_size = 777U;
+    value_size = 888U;
+    assert(sdb_cursor_get(NULL, &key, &key_size, &value, &value_size)
+        == SDB_E_INVALID_ARGUMENT);
+    assert(key == NULL && key_size == 0U);
+    assert(value == NULL && value_size == 0U);
+
+    key_size = 777U;
+    value_size = 888U;
+    assert(sdb_cursor_read(
+        NULL, NULL, 0U, &key_size, NULL, 0U, &value_size
+    ) == SDB_E_INVALID_ARGUMENT);
+    assert(key_size == 0U && value_size == 0U);
+
+    count = 777U;
+    assert(sdb_kv_scan_prefix(
+        NULL, NS, sizeof(NS) - 1U, NULL, 0U, NULL, NULL, NULL, &count
+    ) == SDB_E_INVALID_ARGUMENT);
+    assert(count == 0U);
+
+    count = 777U;
+    assert(sdb_list_namespaces(NULL, NULL, NULL, &count)
+        == SDB_E_INVALID_ARGUMENT);
+    assert(count == 0U);
+
+    (void)puts("out-params zeroed on early error: ok");
+}
+
 int main(void)
 {
+    test_out_params_zeroed_on_early_error();
     test_cursor_kv_forward();
     test_snapshot_blocks_writer();
     test_scan_prefix();
