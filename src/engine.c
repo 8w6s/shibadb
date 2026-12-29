@@ -4076,6 +4076,43 @@ static sdb_status sdb_engine_append_suffix(
     return SDB_OK;
 }
 
+/*
+ * A path ending in a database sidecar suffix (.wal/.lock/.replace*) is
+ * never a valid destination for a newly written database image: whoever
+ * owns that sidecar would later treat the image as its WAL/lock (or the
+ * image would replace a live WAL). The match is ASCII case-insensitive so
+ * a case-insensitive filesystem cannot spell the same sidecar differently.
+ */
+static bool sdb_path_has_sidecar_suffix(const char *path)
+{
+    static const char *const sidecar_suffixes[] = {
+        ".wal", ".lock", ".replace", ".replace.tmp"
+    };
+    const size_t path_size = strlen(path);
+    size_t suffix_index;
+    for (suffix_index = 0U;
+         suffix_index
+             < sizeof(sidecar_suffixes) / sizeof(sidecar_suffixes[0]);
+         ++suffix_index) {
+        const char *suffix = sidecar_suffixes[suffix_index];
+        const size_t suffix_size = strlen(suffix);
+        size_t suffix_offset;
+        bool matches = path_size > suffix_size;
+        for (suffix_offset = 0U; matches && suffix_offset < suffix_size;
+             ++suffix_offset) {
+            char actual = path[path_size - suffix_size + suffix_offset];
+            if (actual >= 'A' && actual <= 'Z') {
+                actual = (char)(actual - 'A' + 'a');
+            }
+            matches = actual == suffix[suffix_offset];
+        }
+        if (matches) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static sdb_status sdb_database_backup_unlocked(
     sdb_database *database,
     const char *destination_path,
@@ -4121,49 +4158,12 @@ static sdb_status sdb_database_backup_unlocked(
         && strcmp(database->path, resolved_destination) == 0) {
         status = SDB_E_INVALID_ARGUMENT;
     }
-    if (status == SDB_OK) {
-        /*
-         * The destination must not be a database sidecar path at all.
-         * Backing up onto the source's own <db>.wal replaced the live WAL
-         * with a database image; backing up onto ANOTHER database's
-         * <victim>.wal did the same to the victim, silently discarding its
-         * committed-but-not-checkpointed transactions (the destination
-         * lock taken below is <dest>.lock, which does not conflict with
-         * the victim's own locks). A sidecar suffix is therefore never a
-         * valid backup destination, whoever it belongs to. The suffix
-         * match is ASCII case-insensitive so a case-insensitive
-         * filesystem cannot be used to spell the same sidecar differently.
-         */
-        static const char *const sidecar_suffixes[] = {
-            ".wal", ".lock", ".replace", ".replace.tmp"
-        };
-        const size_t destination_size = strlen(resolved_destination);
-        size_t suffix_index;
-        for (suffix_index = 0U;
-             status == SDB_OK
-                 && suffix_index
-                     < sizeof(sidecar_suffixes)
-                         / sizeof(sidecar_suffixes[0]);
-             ++suffix_index) {
-            const char *suffix = sidecar_suffixes[suffix_index];
-            const size_t suffix_size = strlen(suffix);
-            size_t suffix_offset;
-            bool matches = destination_size > suffix_size;
-            for (suffix_offset = 0U;
-                 matches && suffix_offset < suffix_size;
-                 ++suffix_offset) {
-                char actual =
-                    resolved_destination[destination_size - suffix_size
-                        + suffix_offset];
-                if (actual >= 'A' && actual <= 'Z') {
-                    actual = (char)(actual - 'A' + 'a');
-                }
-                matches = actual == suffix[suffix_offset];
-            }
-            if (matches) {
-                status = SDB_E_INVALID_ARGUMENT;
-            }
-        }
+    if (status == SDB_OK
+        && sdb_path_has_sidecar_suffix(resolved_destination)) {
+        /* See sdb_path_has_sidecar_suffix: backing up onto another
+         * database's <victim>.wal silently discarded its committed-but-
+         * not-checkpointed transactions. */
+        status = SDB_E_INVALID_ARGUMENT;
     }
     if (status == SDB_OK && destination_exists && !replace_existing) {
         /*
@@ -5069,6 +5069,7 @@ sdb_status sdb_database_migrate_file(
     }
     if (source_path == NULL || destination_path == NULL
         || result_out == NULL
+        || sdb_path_has_sidecar_suffix(destination_path)
         || sdb_database_options_validate(source_options) != SDB_OK
         || sdb_database_options_validate(target_options) != SDB_OK) {
         return SDB_E_INVALID_ARGUMENT;

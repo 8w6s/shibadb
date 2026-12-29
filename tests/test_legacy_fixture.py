@@ -51,6 +51,21 @@ def main() -> None:
         # Migrating a V2 (already-current) source is refused too.
         # (Sanity: only V1 is a valid migration source.)
 
+        # A sidecar-suffixed destination is refused: another database
+        # opening later would treat the migrated image as its WAL.
+        try:
+            shibadb.migrate_file(
+                source,
+                Path(directory) / "victim.sdb.wal",
+                source_password="legacy-fixture-password",
+                target_password="upgraded-password",
+            )
+        except shibadb.Error:
+            pass
+        else:
+            raise AssertionError("migrate onto a .wal path must fail")
+        assert not (Path(directory) / "victim.sdb.wal").exists()
+
         # Upgrade V1 -> V2 into a fresh file, rotating the password.
         counters = shibadb.migrate_file(
             source,
