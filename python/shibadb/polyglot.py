@@ -267,9 +267,19 @@ class PolyglotParser:
             "table": table.strip(),
             "where": where,
             "order_by": order_by,
-            "limit": int(limit) if limit else None,
-            "offset": int(offset) if offset else None,
+            "limit": self._parse_count("LIMIT", limit),
+            "offset": self._parse_count("OFFSET", offset),
         }
+
+    @staticmethod
+    def _parse_count(keyword: str, raw: str | None) -> int | None:
+        if raw is None:
+            return None
+        # A negative count would slice from the end in the executor
+        # (rows[:-1] drops the last row) instead of failing.
+        if not raw.isdigit():
+            raise ValueError(f"{keyword} needs a non-negative integer: {raw!r}")
+        return int(raw)
 
     def _parse_delete(self, text: str) -> dict:
         remainder = text[len("DELETE FROM "):]

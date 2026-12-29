@@ -897,7 +897,7 @@ class Database:
         if offset:
             rows = rows[offset:]
         limit = plan.get("limit")
-        if limit:
+        if limit is not None:
             rows = rows[:limit]
         return rows
 

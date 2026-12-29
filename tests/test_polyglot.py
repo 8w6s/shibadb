@@ -32,6 +32,19 @@ def test_parser_dialects() -> None:
 
     assert p.parse("TRUNCATE logs") == {"lang": "cql", "op": "truncate", "table": "logs"}
     assert p.parse("") is None
+    # negative/non-numeric counts must not slice from the end
+    for bad in (
+        "SELECT * FROM users LIMIT -1",
+        "SELECT * FROM users LIMIT abc",
+        "SELECT * FROM users OFFSET -1",
+    ):
+        try:
+            p.parse(bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"bad count accepted: {bad!r}")
+    assert p.parse("SELECT * FROM users LIMIT 0")["limit"] == 0
 
 
 def test_where_to_query() -> None:
