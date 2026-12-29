@@ -90,9 +90,10 @@ Transaction methods cover KV, blob, document, and index creation. Index
 `find()` remains a database-level committed-view query; transaction point gets
 provide read-your-writes.
 
-Compact and migration target options are explicit. Passing no password to
-`compact` creates a plaintext target, so encrypted applications should pass
-the intended target password.
+Compact and migration target options are explicit. Compacting an encrypted
+database without a target password is refused rather than silently producing
+a plaintext target; pass the intended target password to keep or rotate
+encryption.
 
 ## Package gate
 
