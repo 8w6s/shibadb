@@ -669,6 +669,49 @@ static void test_compact_then_commit_persistent_fd(
     (void)puts("engine operations: compact then commit persistent-fd ok");
 }
 
+/*
+ * Public maintenance wrappers zero result_out on entry, including the
+ * NULL-database / invalid-argument paths that never reach the unlocked
+ * implementations (which already zeroed it).
+ */
+static void test_result_out_zeroed_on_early_error(
+    const sdb_database_options *options
+)
+{
+    sdb_verify_result verify_result;
+    sdb_info_result info_result;
+    sdb_backup_result backup_result;
+    sdb_compact_result compact_result;
+
+    (void)memset(&verify_result, 0xaa, sizeof(verify_result));
+    assert(sdb_database_verify(NULL, &verify_result)
+        == SDB_E_INVALID_ARGUMENT);
+    assert(verify_result.raw_entry_count == 0U);
+
+    (void)memset(&info_result, 0xaa, sizeof(info_result));
+    assert(sdb_database_info(NULL, &info_result)
+        == SDB_E_INVALID_ARGUMENT);
+    assert(info_result.page_size == 0U);
+
+    (void)memset(&backup_result, 0xaa, sizeof(backup_result));
+    assert(sdb_database_backup(NULL, backup_path, false, &backup_result)
+        == SDB_E_INVALID_ARGUMENT);
+    assert(backup_result.byte_count == 0U);
+
+    (void)memset(&compact_result, 0xaa, sizeof(compact_result));
+    assert(sdb_database_compact(NULL, options, &compact_result)
+        == SDB_E_INVALID_ARGUMENT);
+    assert(compact_result.byte_count_before == 0U);
+
+    (void)memset(&compact_result, 0xaa, sizeof(compact_result));
+    assert(sdb_database_migrate_file(
+        NULL, backup_path, options, options, &compact_result
+    ) == SDB_E_INVALID_ARGUMENT);
+    assert(compact_result.byte_count_before == 0U);
+
+    (void)puts("result_out zeroed on early error: ok");
+}
+
 int main(void)
 {
     sdb_database_options options;
@@ -677,6 +720,7 @@ int main(void)
     fill(old_value, sizeof(old_value), 0x17U);
     fill(new_value, sizeof(new_value), 0xa1U);
     sdb_database_options_init(&options);
+    test_result_out_zeroed_on_early_error(&options);
     test_backup_atomicity(
         &options,
         old_value,

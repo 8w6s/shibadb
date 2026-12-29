@@ -4773,6 +4773,9 @@ sdb_status sdb_database_verify(
 )
 {
     sdb_status status;
+    if (result_out != NULL) {
+        (void)memset(result_out, 0, sizeof(*result_out));
+    }
     SDB_ENGINE_LOCK_OR_RETURN(database);
     status = sdb_database_verify_unlocked(database, result_out);
     sdb_mutex_unlock(&database->mutex);
@@ -4784,6 +4787,9 @@ sdb_status sdb_database_info(
 )
 {
     const sdb_superblock_v1 *superblock;
+    if (result_out != NULL) {
+        (void)memset(result_out, 0, sizeof(*result_out));
+    }
     SDB_ENGINE_LOCK_OR_RETURN(database);
     if (result_out == NULL) {
         sdb_mutex_unlock(&database->mutex);
@@ -4816,6 +4822,9 @@ sdb_status sdb_database_backup(
 )
 {
     sdb_status status;
+    if (result_out != NULL) {
+        (void)memset(result_out, 0, sizeof(*result_out));
+    }
     SDB_ENGINE_LOCK_OR_RETURN(database);
     if (database->active_snapshot != NULL
         || database->commit_in_flight != 0U) {
@@ -4842,6 +4851,9 @@ sdb_status sdb_database_compact(
 )
 {
     sdb_status status;
+    if (result_out != NULL) {
+        (void)memset(result_out, 0, sizeof(*result_out));
+    }
     SDB_ENGINE_LOCK_OR_RETURN(database);
     status = sdb_database_compact_unlocked(
         database, target_options, result_out
@@ -5009,13 +5021,15 @@ sdb_status sdb_database_migrate_file(
     char *source_wal_path = NULL;
     sdb_verify_result target_verify = {0};
     sdb_status status;
+    if (result_out != NULL) {
+        (void)memset(result_out, 0, sizeof(*result_out));
+    }
     if (source_path == NULL || destination_path == NULL
         || result_out == NULL
         || sdb_database_options_validate(source_options) != SDB_OK
         || sdb_database_options_validate(target_options) != SDB_OK) {
         return SDB_E_INVALID_ARGUMENT;
     }
-    (void)memset(result_out, 0, sizeof(*result_out));
     /*
      * Only a V1 file needs (and is transformed by) this path. Reading the
      * superblock first lets us reject a V2 (or unknown) source before opening
