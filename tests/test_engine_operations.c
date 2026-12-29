@@ -196,6 +196,13 @@ static void test_backup_atomicity(
         database, source_alias_path, true, &backup_result
     ) == SDB_E_INVALID_ARGUMENT);
 #endif
+    /* The source's own sidecars are not valid destinations either. */
+    assert(sdb_database_backup(
+        database, wal_path, true, &backup_result
+    ) == SDB_E_INVALID_ARGUMENT);
+    assert(sdb_database_backup(
+        database, lock_path, true, &backup_result
+    ) == SDB_E_INVALID_ARGUMENT);
     assert(sdb_blob_put(
         database,
         namespace_name,

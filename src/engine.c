@@ -4090,6 +4090,38 @@ static sdb_status sdb_database_backup_unlocked(
         && strcmp(database->path, resolved_destination) == 0) {
         status = SDB_E_INVALID_ARGUMENT;
     }
+    if (status == SDB_OK) {
+        /*
+         * The destination must not be one of the source's own sidecars
+         * either. Backing up onto <db>.wal replaced the live WAL with a
+         * database image (and left a stray <db>.wal.lock behind); onto
+         * <db>.lock it replaced the path-lock file the handle holds its
+         * flock through. Both returned SDB_OK. Reject them like the
+         * source path itself.
+         */
+        static const char *const sidecar_suffixes[] = {
+            ".wal", ".lock", ".replace", ".replace.tmp"
+        };
+        size_t suffix_index;
+        for (suffix_index = 0U;
+             status == SDB_OK
+                 && suffix_index
+                     < sizeof(sidecar_suffixes)
+                         / sizeof(sidecar_suffixes[0]);
+             ++suffix_index) {
+            char *sidecar_path = NULL;
+            status = sdb_engine_append_suffix(
+                database->path,
+                sidecar_suffixes[suffix_index],
+                &sidecar_path
+            );
+            if (status == SDB_OK
+                && strcmp(sidecar_path, resolved_destination) == 0) {
+                status = SDB_E_INVALID_ARGUMENT;
+            }
+            free(sidecar_path);
+        }
+    }
     if (status == SDB_OK && destination_exists && !replace_existing) {
         /*
          * Destination already exists and the caller did not ask to replace
