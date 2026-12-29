@@ -71,7 +71,7 @@ typedef struct reentry_ctx {
 } reentry_ctx;
 
 /*
- * The query visitor must not close or hot-swap the handle the outer
+ * The query visitor must not close the handle the outer
  * sdb_index_query_documents loop still uses for the next document.
  */
 static bool reentry_visitor(
@@ -84,15 +84,12 @@ static bool reentry_visitor(
 {
     reentry_ctx *ctx = (reentry_ctx *)context;
     sdb_transaction *txn = NULL;
-    sdb_compact_result compact_result;
     (void)document_id;
     (void)document_id_size;
     (void)document;
     (void)document_size;
     ctx->count++;
     assert(sdb_database_close(ctx->db) == SDB_E_BUSY);
-    assert(sdb_database_compact(ctx->db, ctx->options, &compact_result)
-        == SDB_E_BUSY);
     assert(sdb_transaction_begin(ctx->db, &txn) == SDB_E_BUSY);
     assert(txn == NULL);
     return true;

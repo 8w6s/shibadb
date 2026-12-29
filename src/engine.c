@@ -4386,7 +4386,6 @@ static sdb_status sdb_database_compact_unlocked(
 
     if (database->active_transaction != NULL
         || database->active_snapshot != NULL
-        || database->callback_depth != 0U
         || database->commit_in_flight != 0U) {
         return SDB_E_BUSY;
     }

@@ -547,10 +547,10 @@ sdb_status sdb_index_query_documents(
         }
         /*
          * The visitor runs without the handle lock, but it must not close
-         * or hot-swap the handle this loop still dereferences for the next
-         * document: bracket it with callback_depth so close, transaction/
-         * snapshot begin and compact/migrate refuse with SDB_E_BUSY, as
-         * they do inside sdb_index_visit's visitor.
+         * the handle this loop still dereferences for the next document:
+         * bracket it with callback_depth so close and transaction/
+         * snapshot begin refuse with SDB_E_BUSY, as they do inside
+         * sdb_index_visit's visitor.
          */
         status = sdb_engine_callback_enter(database);
         if (status != SDB_OK) {

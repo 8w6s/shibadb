@@ -6,10 +6,11 @@
 
 /*
  * Bracket a caller visitor invocation that runs without the handle lock
- * held (sdb_index_query_documents phase 2). While entered, close,
- * transaction/snapshot begin and compact/migrate refuse with SDB_E_BUSY
- * via callback_depth, exactly as inside sdb_index_visit's visitor, so the
- * visitor cannot free or hot-swap the handle the outer call still uses.
+ * held (sdb_index_query_documents phase 2). While entered, close and
+ * transaction/snapshot begin refuse with SDB_E_BUSY via callback_depth,
+ * exactly as inside sdb_index_visit's visitor, so the visitor cannot free
+ * the handle the outer call still uses. (Compact/migrate stay allowed:
+ * hot-swapping the pager mid-walk is a tested index_visit behaviour.)
  */
 sdb_status sdb_engine_callback_enter(sdb_database *database);
 void sdb_engine_callback_leave(sdb_database *database);
