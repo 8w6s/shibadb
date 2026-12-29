@@ -4092,16 +4092,21 @@ static sdb_status sdb_database_backup_unlocked(
     }
     if (status == SDB_OK) {
         /*
-         * The destination must not be one of the source's own sidecars
-         * either. Backing up onto <db>.wal replaced the live WAL with a
-         * database image (and left a stray <db>.wal.lock behind); onto
-         * <db>.lock it replaced the path-lock file the handle holds its
-         * flock through. Both returned SDB_OK. Reject them like the
-         * source path itself.
+         * The destination must not be a database sidecar path at all.
+         * Backing up onto the source's own <db>.wal replaced the live WAL
+         * with a database image; backing up onto ANOTHER database's
+         * <victim>.wal did the same to the victim, silently discarding its
+         * committed-but-not-checkpointed transactions (the destination
+         * lock taken below is <dest>.lock, which does not conflict with
+         * the victim's own locks). A sidecar suffix is therefore never a
+         * valid backup destination, whoever it belongs to. The suffix
+         * match is ASCII case-insensitive so a case-insensitive
+         * filesystem cannot be used to spell the same sidecar differently.
          */
         static const char *const sidecar_suffixes[] = {
             ".wal", ".lock", ".replace", ".replace.tmp"
         };
+        const size_t destination_size = strlen(resolved_destination);
         size_t suffix_index;
         for (suffix_index = 0U;
              status == SDB_OK
@@ -4109,17 +4114,24 @@ static sdb_status sdb_database_backup_unlocked(
                      < sizeof(sidecar_suffixes)
                          / sizeof(sidecar_suffixes[0]);
              ++suffix_index) {
-            char *sidecar_path = NULL;
-            status = sdb_engine_append_suffix(
-                database->path,
-                sidecar_suffixes[suffix_index],
-                &sidecar_path
-            );
-            if (status == SDB_OK
-                && strcmp(sidecar_path, resolved_destination) == 0) {
+            const char *suffix = sidecar_suffixes[suffix_index];
+            const size_t suffix_size = strlen(suffix);
+            size_t suffix_offset;
+            bool matches = destination_size > suffix_size;
+            for (suffix_offset = 0U;
+                 matches && suffix_offset < suffix_size;
+                 ++suffix_offset) {
+                char actual =
+                    resolved_destination[destination_size - suffix_size
+                        + suffix_offset];
+                if (actual >= 'A' && actual <= 'Z') {
+                    actual = (char)(actual - 'A' + 'a');
+                }
+                matches = actual == suffix[suffix_offset];
+            }
+            if (matches) {
                 status = SDB_E_INVALID_ARGUMENT;
             }
-            free(sidecar_path);
         }
     }
     if (status == SDB_OK && destination_exists && !replace_existing) {

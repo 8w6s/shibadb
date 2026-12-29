@@ -220,6 +220,11 @@ SDB_API sdb_status sdb_database_info(
     sdb_database *database, sdb_info_result *result_out
 );
 
+/*
+ * Back up to destination_path. A destination ending in a sidecar suffix
+ * (.wal, .lock, .replace, .replace.tmp, case-insensitive) is rejected with
+ * SDB_E_INVALID_ARGUMENT: it would overwrite some database's live sidecar.
+ */
 SDB_API sdb_status sdb_database_backup(
     sdb_database *database,
     const char *destination_path,

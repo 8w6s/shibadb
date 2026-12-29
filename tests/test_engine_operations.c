@@ -203,6 +203,22 @@ static void test_backup_atomicity(
     assert(sdb_database_backup(
         database, lock_path, true, &backup_result
     ) == SDB_E_INVALID_ARGUMENT);
+    /*
+     * Neither is ANOTHER database's sidecar: backing up onto the backup
+     * database's .wal used to return SDB_OK after replacing its WAL,
+     * discarding its committed-but-not-checkpointed transactions. The
+     * suffix match is case-insensitive.
+     */
+    assert(sdb_database_backup(
+        database, backup_wal_path, true, &backup_result
+    ) == SDB_E_INVALID_ARGUMENT);
+    assert(sdb_database_backup(
+        database, backup_lock_path, true, &backup_result
+    ) == SDB_E_INVALID_ARGUMENT);
+    assert(sdb_database_backup(
+        database, "test-engine-operations-other.tmp.WAL", true,
+        &backup_result
+    ) == SDB_E_INVALID_ARGUMENT);
     assert(sdb_blob_put(
         database,
         namespace_name,
