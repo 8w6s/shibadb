@@ -91,7 +91,12 @@ def _cmd_find(args) -> int:
         print("error: query must be a JSON object", file=sys.stderr)
         return 2
     with _open(args) as db:
-        for key, document in db.find_query(args.namespace, query):
+        try:
+            rows = db.find_query(args.namespace, query)
+        except ValueError as error:
+            print(f"error: invalid query: {error}", file=sys.stderr)
+            return 2
+        for key, document in rows:
             print(f"{_show(key)}\t{json.dumps(document)}")
     return 0
 

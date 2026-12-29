@@ -46,6 +46,8 @@ def main() -> None:
 
         # invalid query JSON -> exit 2
         assert run([db, "find", "users", "{bad"])[0] == 2
+        # structurally invalid query -> exit 2, not a traceback
+        assert run([db, "find", "users", '{"age":{"$in":"abc"}}'])[0] == 2
 
         # query runs SQL over the JSON values
         code, out = run([db, "query", "SELECT * FROM users WHERE age >= 30"])
