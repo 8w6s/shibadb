@@ -22,15 +22,16 @@ The shipped slice is exactly what `abi/symbols-v1.txt` lists and the
 | `sdb_cursor_valid` / `_status` / `_key` / `_value` / `_get` / `_read` | `sdb_kv_scan_range` and every `sdb_transaction_kv_scan_*` |
 | `sdb_kv_scan_prefix`, `sdb_scan_options_init` | `sdb_list_collections`, `sdb_list_indexes`, all `sdb_list_*_into` |
 | `sdb_list_namespaces` | `sdb_index_visit_range`, `sdb_collection_document_visit` |
-| forward-only, KV keyspace | blob-keyspace cursors (`SDB_KEYSPACE_BLOB` is declared but rejected) |
+| forward + reverse (`sdb_cursor_options.reverse`), KV keyspace | blob-keyspace cursors (`SDB_KEYSPACE_BLOB` is declared but rejected) |
 
 Two corrections to the design text that follows:
 
 - The header claims `SDB_ENGINE_API_VERSION = 1`. The shipped value is **2**.
   `SDB_ABI_VERSION` remains **1** — the two counters are independent, and only
   the ABI counter carries the compatibility promise (see [ABI.md](ABI.md)).
-- "Forward and reverse iteration are shipped together in v1" is **not** what
-  happened. Only forward iteration shipped; reverse is a later slice.
+- Reverse iteration shipped after slice 1 as `sdb_cursor_options.reverse`
+  (same half-open range, descending order; `sdb_cursor_seek` remains a
+  lower-bound seek). There is still no `sdb_cursor_prev`/`_last`.
 - `PROPOSAL_MULTI_READER_CONCURRENCY.md` (Track B), referenced below, does not
   exist in this repository. The single-mutex Track A model is what shipped.
 

@@ -51,11 +51,11 @@ during writes).
   `compare_and_swap` / `increment` counters, one-call atomic batches, and
   `sdb_index_query_documents` (find-by-field returning document bodies). See
   [examples/quickstart.c](examples/quickstart.c).
-- **Ordered iteration**: read snapshots (`sdb_snapshot_open`), forward-only
-  cursors over a namespace (`sdb_cursor_seek` / `_next` / `_key` / `_value`),
-  prefix-scan sugar (`sdb_kv_scan_prefix`) and namespace listing
-  (`sdb_list_namespaces`). This is slice 1 of the cursor/scan design — reverse
-  iteration, range scans and collection enumeration are proposed but **not yet
+- **Ordered iteration**: read snapshots (`sdb_snapshot_open`), forward and
+  reverse cursors over a namespace (`sdb_cursor_seek` / `_next` / `_key` /
+  `_value`, direction via `sdb_cursor_options.reverse`), prefix-scan sugar
+  (`sdb_kv_scan_prefix`) and namespace listing (`sdb_list_namespaces`).
+  Range scans and collection enumeration are proposed but **not yet
   implemented**; see
   [docs/PROPOSAL_CURSOR_SCAN_ENUMERATE.md](docs/PROPOSAL_CURSOR_SCAN_ENUMERATE.md)
   §0 for exactly what shipped.
