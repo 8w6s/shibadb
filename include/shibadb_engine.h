@@ -503,9 +503,8 @@ SDB_API sdb_status sdb_index_visit(
 
 /*
  * Scan / cursor / enumerate (append-only, SDB_ENGINE_API_VERSION 1).
- * See docs/PROPOSAL_CURSOR_SCAN_ENUMERATE.md. This first slice ships
- * forward-only KV cursors, prefix scan sugar, and read snapshots. Reverse
- * iteration and blob/collection enumeration are added by later slices; the
+ * See docs/PROPOSAL_CURSOR_SCAN_ENUMERATE.md. Ships KV/blob cursors
+ * (forward and reverse), prefix scan sugar, and read snapshots; the
  * declarations here are stable and additive.
  */
 
@@ -529,7 +528,7 @@ typedef enum sdb_keyspace_kind {
 typedef struct sdb_snapshot sdb_snapshot;
 
 /*
- * Opaque forward cursor over one keyspace + one namespace within a snapshot.
+ * Opaque cursor over one keyspace + one namespace within a snapshot.
  * A cursor MUST be closed before the snapshot it was opened on: sdb_snapshot_close
  * returns SDB_E_BUSY while any cursor on it is still open (the cursor relies on
  * the snapshot's slot to keep writers out of the tree it is walking).
@@ -542,8 +541,10 @@ typedef struct sdb_cursor sdb_cursor;
  * lower_bound / upper_bound define an optional half-open range [lower, upper);
  * both are COPIED into cursor storage at open time (callers may free/reuse the
  * buffers immediately). limit: if non-zero, the cursor becomes invalid after
- * `limit` successful positioning steps. `reverse` is reserved for a later
- * slice and MUST be false for now (non-false is rejected).
+ * `limit` successful positioning steps. `reverse` iterates the same range in
+ * descending order: sdb_cursor_first positions at the greatest in-range key
+ * and sdb_cursor_next steps down. sdb_cursor_seek remains a lower-bound seek
+ * in both directions.
  */
 typedef struct sdb_cursor_options {
     uint32_t struct_size;
@@ -603,7 +604,7 @@ SDB_API sdb_status sdb_snapshot_close(sdb_snapshot *snapshot);
 SDB_API uint64_t sdb_snapshot_version(const sdb_snapshot *snapshot);
 
 /*
- * Open a forward cursor over keyspace_kind + namespace within snapshot. After
+ * Open a cursor over keyspace_kind + namespace within snapshot. After
  * open the cursor is UNPOSITIONED: sdb_cursor_valid is false and sdb_cursor_next
  * returns SDB_E_INVALID_ARGUMENT until sdb_cursor_first or sdb_cursor_seek is
  * called. options may be NULL (defaults).
