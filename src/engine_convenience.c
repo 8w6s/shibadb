@@ -206,7 +206,12 @@ sdb_status sdb_kv_compare_and_swap(
     size_t current_size = 0U;
     size_t needed = 0U;
     sdb_status op;
-    sdb_status status = sdb_transaction_begin(database, &txn);
+    sdb_status status;
+    if ((expected == NULL && expected_size != 0U)
+        || (desired == NULL && desired_size != 0U)) {
+        return SDB_E_INVALID_ARGUMENT;
+    }
+    status = sdb_transaction_begin(database, &txn);
     if (status != SDB_OK) {
         return status;
     }

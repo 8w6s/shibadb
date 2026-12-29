@@ -149,6 +149,15 @@ int main(void)
                                    (const uint8_t *)"", 0U,
                                    (const uint8_t *)"x", 1U)
            == SDB_E_CONFLICT);
+    /* NULL bytes with a non-zero size are invalid, never dereferenced */
+    assert(sdb_kv_compare_and_swap(db, NS, NS_SIZE, (const uint8_t *)"cas", 3U,
+                                   NULL, 2U,
+                                   (const uint8_t *)"v4", 2U)
+           == SDB_E_INVALID_ARGUMENT);
+    assert(sdb_kv_compare_and_swap(db, NS, NS_SIZE, (const uint8_t *)"cas", 3U,
+                                   (const uint8_t *)"v3", 2U,
+                                   NULL, 2U)
+           == SDB_E_INVALID_ARGUMENT);
 
     /* --- increment --- */
     assert(sdb_kv_increment(db, NS, NS_SIZE, (const uint8_t *)"ctr", 3U,
