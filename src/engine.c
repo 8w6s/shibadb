@@ -1503,6 +1503,34 @@ sdb_status sdb_database_open(
     return sdb_database_open_internal(path, options, false, database_out);
 }
 
+sdb_status sdb_engine_callback_enter(sdb_database *database)
+{
+    if (database == NULL || !database->open) {
+        return SDB_E_INVALID_ARGUMENT;
+    }
+    sdb_mutex_lock(&database->mutex);
+    if (!database->open) {
+        sdb_mutex_unlock(&database->mutex);
+        return SDB_E_INVALID_ARGUMENT;
+    }
+    if (database->callback_depth == SIZE_MAX) {
+        sdb_mutex_unlock(&database->mutex);
+        return SDB_E_OVERFLOW;
+    }
+    ++database->callback_depth;
+    sdb_mutex_unlock(&database->mutex);
+    return SDB_OK;
+}
+
+void sdb_engine_callback_leave(sdb_database *database)
+{
+    sdb_mutex_lock(&database->mutex);
+    if (database->callback_depth != 0U) {
+        --database->callback_depth;
+    }
+    sdb_mutex_unlock(&database->mutex);
+}
+
 sdb_status sdb_database_close(sdb_database *database)
 {
     sdb_status status;
@@ -4358,6 +4386,7 @@ static sdb_status sdb_database_compact_unlocked(
 
     if (database->active_transaction != NULL
         || database->active_snapshot != NULL
+        || database->callback_depth != 0U
         || database->commit_in_flight != 0U) {
         return SDB_E_BUSY;
     }

@@ -1,3 +1,4 @@
+#include "engine_internal.h"
 #include "shibadb_engine.h"
 
 #include <stdbool.h>
@@ -544,10 +545,23 @@ sdb_status sdb_index_query_documents(
         if (body == NULL) {
             continue;
         }
+        /*
+         * The visitor runs without the handle lock, but it must not close
+         * or hot-swap the handle this loop still dereferences for the next
+         * document: bracket it with callback_depth so close, transaction/
+         * snapshot begin and compact/migrate refuse with SDB_E_BUSY, as
+         * they do inside sdb_index_visit's visitor.
+         */
+        status = sdb_engine_callback_enter(database);
+        if (status != SDB_OK) {
+            free(body);
+            break;
+        }
         keep_going = visitor(
             context, collector.items[index].bytes,
             collector.items[index].size, body, got
         );
+        sdb_engine_callback_leave(database);
         free(body);
         ++emitted;
         if (!keep_going) {

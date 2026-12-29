@@ -4,6 +4,16 @@
 #include "file.h"
 #include "shibadb_engine.h"
 
+/*
+ * Bracket a caller visitor invocation that runs without the handle lock
+ * held (sdb_index_query_documents phase 2). While entered, close,
+ * transaction/snapshot begin and compact/migrate refuse with SDB_E_BUSY
+ * via callback_depth, exactly as inside sdb_index_visit's visitor, so the
+ * visitor cannot free or hot-swap the handle the outer call still uses.
+ */
+sdb_status sdb_engine_callback_enter(sdb_database *database);
+void sdb_engine_callback_leave(sdb_database *database);
+
 #if SDB_TESTING
 sdb_file *sdb_database_file_for_testing(sdb_database *database);
 void sdb_engine_crash_after_compact_phase_for_testing(unsigned phase);

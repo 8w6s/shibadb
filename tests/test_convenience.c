@@ -64,6 +64,40 @@ static bool query_visitor(
     return true;
 }
 
+typedef struct reentry_ctx {
+    sdb_database *db;
+    const sdb_database_options *options;
+    int count;
+} reentry_ctx;
+
+/*
+ * The query visitor must not close or hot-swap the handle the outer
+ * sdb_index_query_documents loop still uses for the next document.
+ */
+static bool reentry_visitor(
+    void *context,
+    const uint8_t *document_id,
+    size_t document_id_size,
+    const uint8_t *document,
+    size_t document_size
+)
+{
+    reentry_ctx *ctx = (reentry_ctx *)context;
+    sdb_transaction *txn = NULL;
+    sdb_compact_result compact_result;
+    (void)document_id;
+    (void)document_id_size;
+    (void)document;
+    (void)document_size;
+    ctx->count++;
+    assert(sdb_database_close(ctx->db) == SDB_E_BUSY);
+    assert(sdb_database_compact(ctx->db, ctx->options, &compact_result)
+        == SDB_E_BUSY);
+    assert(sdb_transaction_begin(ctx->db, &txn) == SDB_E_BUSY);
+    assert(txn == NULL);
+    return true;
+}
+
 int main(void)
 {
     const char *path = "test_convenience.shiba";
@@ -271,6 +305,21 @@ int main(void)
                    (const uint8_t *)"user", 4U, query_visitor, &qc, &matched)
                == SDB_OK);
         assert(matched == 1U && qc.count == 1);
+
+        /* visitor reentry cannot close/compact/begin on the live handle */
+        {
+            reentry_ctx rc;
+            rc.db = db;
+            rc.options = &options;
+            rc.count = 0;
+            matched = 0U;
+            assert(sdb_index_query_documents(
+                       db, coll, sizeof(coll) - 1U, idx, sizeof(idx) - 1U,
+                       (const uint8_t *)"admin", 5U, reentry_visitor, &rc,
+                       &matched)
+                   == SDB_OK);
+            assert(matched == 2U && rc.count == 2);
+        }
     }
 
     assert(sdb_database_close(db) == SDB_OK);
