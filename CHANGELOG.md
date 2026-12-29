@@ -51,6 +51,19 @@ C ABI and on-disk format remain frozen at v1.0.
 - **Hash-indexed, byte-configurable page cache.** Commit `47fb8cf`.
 
 ### Fixed
+- **Bug-hunt loop fixes (2026-12-29/30).** Torn first-append WAL remains no
+  longer brick plaintext databases; `sdb_kv_compare_and_swap` validates
+  NULL-with-size arguments instead of segfaulting; backup, `migrate_file`,
+  and `sdb_database_create` refuse sidecar-suffixed destinations/paths
+  (`.wal`/`.lock`/`.replace*`) that would clobber another database's live
+  sidecar; public out-parameters are zeroed on early error everywhere;
+  `sdb_index_query_documents` visitors can no longer close the database
+  mid-walk (use-after-free); CLI `--limit -1` no longer wraps to unlimited;
+  the Python binding, query matcher, SQL/Mongo dialects, and command session
+  reject malformed input (embedded-NUL paths, non-bytes values, wrapping
+  option ints, bad `$in`/`$regex` operands, malformed WHERE predicates,
+  negative LIMIT/OFFSET, non-scalar `_id`, NaN TTLs) instead of silently
+  coercing it; `count(filter)` honours its filter.
 - **`shibadb get` emitted no line terminator.** `docget` and `scan` both
   terminate their output; `get` did not, so two gets into one redirected stream
   ran together. Values are arbitrary bytes, so an unconditional newline would
