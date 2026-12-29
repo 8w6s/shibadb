@@ -219,6 +219,22 @@ static void test_backup_atomicity(
         database, "test-engine-operations-other.tmp.WAL", true,
         &backup_result
     ) == SDB_E_INVALID_ARGUMENT);
+    /*
+     * Creating a database AT a sidecar-suffixed path is refused too:
+     * "x.wal" as a database was clobbered when database "x" later opened
+     * and treated it as its WAL, losing the x.wal database entirely.
+     */
+    {
+        sdb_database *sidecar_named = NULL;
+        assert(sdb_database_create(
+            "test-engine-operations-new.tmp.wal", options, &sidecar_named
+        ) == SDB_E_INVALID_ARGUMENT);
+        assert(sidecar_named == NULL);
+        assert(sdb_database_create(
+            "test-engine-operations-new.tmp.lock", options, &sidecar_named
+        ) == SDB_E_INVALID_ARGUMENT);
+        assert(sidecar_named == NULL);
+    }
     assert(sdb_blob_put(
         database,
         namespace_name,

@@ -1253,6 +1253,8 @@ static sdb_status sdb_database_options_validate(
     return SDB_OK;
 }
 
+static bool sdb_path_has_sidecar_suffix(const char *path);
+
 sdb_status sdb_database_create(
     const char *path,
     const sdb_database_options *options,
@@ -1268,6 +1270,7 @@ sdb_status sdb_database_create(
         *database_out = NULL;
     }
     if (path == NULL || path[0] == '\0' || database_out == NULL
+        || sdb_path_has_sidecar_suffix(path)
         || sdb_database_options_validate(options) != SDB_OK) {
         return SDB_E_INVALID_ARGUMENT;
     }
