@@ -22,7 +22,7 @@ The shipped slice is exactly what `abi/symbols-v1.txt` lists and the
 | `sdb_cursor_valid` / `_status` / `_key` / `_value` / `_get` / `_read` | `sdb_kv_scan_range` and every `sdb_transaction_kv_scan_*` |
 | `sdb_kv_scan_prefix`, `sdb_scan_options_init` | `sdb_list_collections`, `sdb_list_indexes`, all `sdb_list_*_into` |
 | `sdb_list_namespaces` | `sdb_index_visit_range`, `sdb_collection_document_visit` |
-| forward + reverse (`sdb_cursor_options.reverse`), KV keyspace | blob-keyspace cursors (`SDB_KEYSPACE_BLOB` is declared but rejected) |
+| forward + reverse (`sdb_cursor_options.reverse`), KV + blob keyspaces | document-keyspace cursors |
 
 Two corrections to the design text that follows:
 
