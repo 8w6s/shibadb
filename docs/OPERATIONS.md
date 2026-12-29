@@ -33,7 +33,12 @@ synchronizes that file, and atomically installs it. The destination process
 lock prevents replacing a database that is currently open. Destination paths
 are canonicalized before self-backup checks, locking, marker creation, and
 replacement, so relative and symbolic aliases cannot bypass that lock.
-Hardlinked destinations are rejected.
+Hardlinked destinations are rejected, as is any destination ending in a
+sidecar suffix (`.wal`, `.lock`, `.replace`, `.replace.tmp`, case-insensitive):
+writing a database image onto another database's live sidecar would discard
+its committed-but-not-checkpointed transactions. The same suffix rule applies
+to `sdb_database_migrate_file` destinations and to `sdb_database_create`
+paths.
 
 A replacement marker containing the new database `file_id` is synchronized
 before installation. If the process dies between replacing the main file and
@@ -51,8 +56,10 @@ index generations. It therefore removes superseded chunks, stale index
 entries, unused pages, and B+Tree fragmentation. The replacement database is
 fully verified before atomic installation.
 
-The target options may change page size, password, or encryption state. The
-existing handle remains usable after the swap.
+The target options may change page size or password, and may add encryption
+to a plaintext source. Removing encryption from an encrypted source by
+passing passwordless target options is refused. The existing handle remains
+usable after the swap.
 
 ## Migration
 
