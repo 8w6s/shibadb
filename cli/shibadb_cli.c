@@ -121,7 +121,8 @@ static int cli_parse_u32(const char *text, uint32_t *out, const char *flag) {
     char *end = NULL;
     unsigned long long value;
 
-    if (text == NULL || text[0] == '\0') {
+    if (text == NULL || text[0] < '0' || text[0] > '9') {
+        /* strtoull("-1") wraps to UINT64_MAX without ERANGE. */
         goto bad;
     }
     errno = 0;
@@ -141,7 +142,8 @@ static int cli_parse_u64(const char *text, uint64_t *out, const char *flag) {
     char *end = NULL;
     unsigned long long value;
 
-    if (text == NULL || text[0] == '\0') {
+    if (text == NULL || text[0] < '0' || text[0] > '9') {
+        /* strtoull("-1") wraps to UINT64_MAX without ERANGE. */
         goto bad;
     }
     errno = 0;
