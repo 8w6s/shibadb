@@ -116,27 +116,45 @@ def where_to_query(where: str | None) -> dict:
 
     for clause in _split_outside_quotes(where, "AND"):
         field, operator, raw = _split_predicate(clause)
+        raw = raw.strip()
+        if not field or not raw or raw[0] in "<>=!":
+            raise ValueError(f"could not parse predicate {clause!r}")
+        if raw[0] in "'\"" and not (len(raw) >= 2 and raw[-1] == raw[0]):
+            raise ValueError(f"unterminated string literal in {clause!r}")
         if operator == "=":
+            if field in query:
+                raise ValueError(f"duplicate predicate for {field!r}: {where!r}")
             query[field] = _literal(raw)
             continue
         if operator == "IN":
-            items = raw.strip().lstrip("(").rstrip(")")
-            query[field] = [
-                _literal(item) for item in _split_outside_quotes(items, ",")
-            ]
-            query[field] = {"$in": query[field]}
+            if not (raw.startswith("(") and raw.endswith(")")):
+                raise ValueError(f"IN needs a parenthesised list: {clause!r}")
+            items = raw[1:-1].strip()
+            parts = _split_outside_quotes(items, ",")
+            if not items or items.startswith(",") or items.endswith(",") \
+                    or ",," in items.replace(" ", "") or not parts:
+                raise ValueError(f"malformed IN list: {clause!r}")
+            if field in query:
+                raise ValueError(f"duplicate predicate for {field!r}: {where!r}")
+            query[field] = {"$in": [_literal(item) for item in parts]}
             continue
         if operator == "LIKE":
             pattern = _literal(raw)
             if not isinstance(pattern, str):
                 raise ValueError(f"LIKE needs a string pattern: {clause!r}")
+            if field in query:
+                raise ValueError(f"duplicate predicate for {field!r}: {where!r}")
             query[field] = {"$regex": _like_to_regex(pattern)}
             continue
         # Range operators accumulate so "age >= 18 AND age <= 65" becomes one
         # field carrying both bounds rather than the second overwriting the first.
         existing = query.get(field)
         if isinstance(existing, dict):
+            if operator in existing:
+                raise ValueError(f"duplicate predicate for {field!r}: {where!r}")
             existing[operator] = _literal(raw)
+        elif existing is not None:
+            raise ValueError(f"duplicate predicate for {field!r}: {where!r}")
         else:
             query[field] = {operator: _literal(raw)}
     return query

@@ -48,6 +48,25 @@ def test_where_to_query() -> None:
         "name": "Sanders AND Sons"
     }
     assert where_to_query(None) == {}
+    # malformed predicates raise instead of silently changing meaning
+    for bad_where in (
+        "age IN ()",
+        "age IN (1,,2)",
+        "age IN (1,2",
+        "name = 'unclosed",
+        "age >> 20",
+        "= 20",
+        "age =",
+        "age = 1 AND age = 2",
+        "age > 5 AND age > 10",
+        "age = 3 AND age > 5",
+    ):
+        try:
+            where_to_query(bad_where)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"malformed WHERE accepted: {bad_where!r}")
 
 
 def test_query_select() -> None:
