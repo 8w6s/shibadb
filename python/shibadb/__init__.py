@@ -819,6 +819,10 @@ class Database:
             data = plan["data"]
             if "_id" not in data:
                 raise ValueError("INSERT requires an \"_id\" field for the key")
+            if isinstance(data["_id"], bool) or not isinstance(
+                data["_id"], (str, int)
+            ):
+                raise ValueError("INSERT \"_id\" must be a string or integer")
             key = _bytes(str(data["_id"]))
             self.put(table, key, json.dumps(data))
             return key
@@ -858,6 +862,12 @@ class Database:
         if op in ("insert", "insertOne"):
             if not isinstance(args, dict) or "_id" not in args:
                 raise ValueError("insert requires an \"_id\" field for the key")
+            if isinstance(args["_id"], bool) or not isinstance(
+                args["_id"], (str, int)
+            ):
+                # str(None)/str({...}) would file the document under a
+                # repr-shaped key nobody can address again.
+                raise ValueError("insert \"_id\" must be a string or integer")
             key = _bytes(str(args["_id"]))
             self.put(collection, key, json.dumps(args))
             return key
@@ -870,6 +880,8 @@ class Database:
                     break
             return affected
         if op == "count":
+            if args:
+                return len(self.find_query(collection, args))
             return len(self.scan(collection))
         raise NotImplementedError(f"mongo op {op!r} is not executed by query()")
 

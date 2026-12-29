@@ -169,6 +169,20 @@ def test_query_mongo() -> None:
             deleted = db.query('db.users.deleteMany({"age": {"$lt": 28}})')
             assert deleted == 1
             assert db.query("db.users.count()") == 1
+            # count(filter) honours the filter
+            assert db.query('db.users.count({"name": "alice"})') == 1
+            assert db.query('db.users.count({"name": "bob"})') == 0
+            # non-scalar _id must not become a repr-shaped key
+            for bad in (
+                'db.users.insertOne({"_id": null, "name": "x"})',
+                'db.users.insertOne({"_id": {"x": 1}, "name": "x"})',
+            ):
+                try:
+                    db.query(bad)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError(f"bad _id accepted: {bad!r}")
 
     print("query mongo: ok")
 
