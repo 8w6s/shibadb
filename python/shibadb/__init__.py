@@ -298,7 +298,14 @@ def _raise_status(status: int) -> None:
 def _bytes(value: bytes | bytearray | memoryview | str) -> bytes:
     if isinstance(value, str):
         return value.encode("utf-8")
-    return bytes(value)
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value)
+    # bytes(123) would silently become 123 zero bytes; an int/list/None
+    # here is a caller bug, not a value.
+    raise TypeError(
+        f"expected bytes, bytearray, memoryview or str, "
+        f"got {type(value).__name__}"
+    )
 
 def _buffer(value: bytes) -> tuple[object | None, _u8_p]:
     if not value:
@@ -307,7 +314,13 @@ def _buffer(value: bytes) -> tuple[object | None, _u8_p]:
     return storage, ctypes.cast(storage, _u8_p)
 
 def _path(path: os.PathLike[str] | str) -> bytes:
-    return os.fsencode(os.fspath(path))
+    encoded = os.fsencode(os.fspath(path))
+    if b"\0" in encoded:
+        # The C API takes a NUL-terminated path; without this check the
+        # path would be silently truncated at the NUL and a different
+        # file opened/created than the caller named.
+        raise ValueError("embedded null byte in path")
+    return encoded
 
 
 def _document_expired(document: dict, now: float) -> bool:
@@ -324,6 +337,17 @@ def _options(
     cache_bytes: int = 0,
     synchronous: int = 0,
 ) -> tuple[_Options, object | None]:
+    # ctypes silently wraps out-of-range ints into the C field width
+    # (cache_bytes=-1 became 2**64-1, 2**64 became 0); reject instead.
+    for name, value, bits in (
+        ("page_size", page_size, 32),
+        ("kdf_iterations", kdf_iterations, 32),
+        ("cache_bytes", cache_bytes, 64),
+        ("synchronous", synchronous, 64),
+    ):
+        if not isinstance(value, int) or isinstance(value, bool) \
+                or not 0 <= value < 2**bits:
+            raise ValueError(f"{name} out of range: {value!r}")
     options = _Options()
     _lib.sdb_database_options_init(ctypes.byref(options))
     options.page_size = page_size

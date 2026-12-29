@@ -111,11 +111,50 @@ def test_list_namespaces() -> None:
         print("list_namespaces: ok")
 
 
+def test_binding_argument_validation() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "args.sdb"
+        # A NUL in the path must not silently truncate to another file.
+        for bad_path in (f"{path}\0evil", f"{directory}/x\0y.sdb"):
+            try:
+                shibadb.Database.create(bad_path)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("embedded NUL path accepted")
+        # Out-of-range option ints must not wrap into the C field width.
+        for kwargs in (
+            {"page_size": -1},
+            {"page_size": 2**32},
+            {"kdf_iterations": -1},
+            {"cache_bytes": -1},
+            {"cache_bytes": 2**64},
+            {"synchronous": -1},
+        ):
+            try:
+                shibadb.Database.create(path, **kwargs)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"out-of-range options accepted: {kwargs}")
+        with shibadb.Database.create(path) as db:
+            # bytes(123) is 123 zero bytes; an int value is a caller bug.
+            for bad_value in (123, None, [1, 2, 3]):
+                try:
+                    db.put("users", "u1", bad_value)
+                except TypeError:
+                    pass
+                else:
+                    raise AssertionError(f"bad value accepted: {bad_value!r}")
+        print("binding argument validation: ok")
+
+
 def main() -> None:
     test_matcher_operators()
     test_scan_and_find_query()
     test_resolve_ref()
     test_list_namespaces()
+    test_binding_argument_validation()
     print("scan/query python: ok")
 
 
