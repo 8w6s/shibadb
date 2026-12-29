@@ -166,6 +166,18 @@ def test_binding_argument_validation() -> None:
                     pass
                 else:
                     raise AssertionError(f"bad value accepted: {bad_value!r}")
+            # ttl must be a finite number; NaN would never expire.
+            for bad_ttl in ("60", True, float("nan"), float("inf")):
+                try:
+                    db.put_json("users", "ttl", {"x": 1}, ttl=bad_ttl)
+                except (TypeError, ValueError):
+                    pass
+                else:
+                    raise AssertionError(f"bad ttl accepted: {bad_ttl!r}")
+            # malformed refs resolve to None, per the docstring
+            db.put("users", "raw", "not json")
+            assert db.resolve_ref({"$ref": 123, "$id": "raw"}) is None
+            assert db.resolve_ref({"$ref": "users", "$id": "raw"}) is None
         print("binding argument validation: ok")
 
 

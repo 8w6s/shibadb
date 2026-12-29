@@ -709,6 +709,11 @@ class Database:
         if not isinstance(document, dict):
             raise TypeError("put_json requires a dict document")
         if ttl is not None:
+            if isinstance(ttl, bool) or not isinstance(ttl, (int, float)):
+                raise TypeError("ttl must be a number of seconds")
+            if ttl != ttl or ttl in (float("inf"), float("-inf")):
+                # A NaN expiry would never compare as expired.
+                raise ValueError("ttl must be finite")
             document = {**document, "_expires_at": time.time() + float(ttl)}
         self.put(namespace, key, json.dumps(document))
 
@@ -751,12 +756,15 @@ class Database:
             return None
         try:
             value = self.get(ref["$ref"], ref["$id"])
-        except NotFoundError:
+        except (NotFoundError, TypeError):
             return None
         if as_json:
             import json
 
-            return json.loads(value)
+            try:
+                return json.loads(value)
+            except (ValueError, UnicodeDecodeError):
+                return None
         return value
 
     def list_namespaces(self) -> list[tuple[int, bytes]]:
