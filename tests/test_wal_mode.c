@@ -1230,6 +1230,104 @@ static void test_recover_zero_hole_plaintext_refused(void)
 }
 
 /*
+ * (e2) Crash during the first append after a checkpoint, plaintext DB.
+ * Header+frames+commit-record share one pwrite + one fsync, so a crash
+ * mid-append leaves a torn header AND a torn first frame: identity and
+ * the self-describing proof are destroyed together, yet the txn was
+ * never commit-acked. Recovery must drop the remains (SDB_OK, nothing
+ * replayed, target page untouched; the caller clears the WAL) instead
+ * of refusing with SDB_E_CORRUPT and bricking the database. A complete
+ * unbound first txn is still refused — see the foreign / torn-header
+ * foreign / zero-hole tests around this one. The adjacent zero-header +
+ * intact-frame case binds through the v5 frame file_id and replays.
+ */
+static void mutate_single_txn_wal(int variant)
+{
+    sdb_file wal;
+    uint64_t size_u64 = 0U;
+    size_t size;
+    size_t out_size;
+    uint8_t *buf;
+
+    assert(sdb_file_open_existing(wal_path, true, &wal) == SDB_OK);
+    assert(sdb_file_size(&wal, &size_u64) == SDB_OK);
+    size = (size_t)size_u64;
+    buf = (uint8_t *)malloc(size);
+    assert(buf != NULL);
+    assert(sdb_file_read_full(&wal, 0U, buf, size) == SDB_OK);
+
+    out_size = size;
+    switch (variant) {
+    case 0: /* torn header + cut mid first frame (no commit-record) */
+        buf[0] ^= UINT8_C(0x01);
+        out_size = 1064U;
+        break;
+    case 1: /* zero header sector + cut mid first frame */
+        (void)memset(buf, 0, SDB_WAL_HEADER_SIZE);
+        out_size = 1064U;
+        break;
+    case 2: /* torn header + torn frame byte, commit-record remains */
+        buf[0] ^= UINT8_C(0x01);
+        buf[SDB_WAL_HEADER_SIZE + 100U] ^= UINT8_C(0x01);
+        break;
+    default: /* zero header sector + intact v5 frames */
+        (void)memset(buf, 0, SDB_WAL_HEADER_SIZE);
+        break;
+    }
+    assert(out_size <= size);
+    assert(sdb_file_resize(&wal, (uint64_t)out_size) == SDB_OK);
+    assert(sdb_file_write_full(&wal, 0U, buf, out_size) == SDB_OK);
+    assert(sdb_file_sync(&wal) == SDB_OK);
+    assert(sdb_file_close(&wal) == SDB_OK);
+    free(buf);
+}
+
+static void test_recover_torn_first_append_plaintext_dropped(void)
+{
+    int variant;
+    for (variant = 0; variant < 4; ++variant) {
+        sdb_superblock_v1 sb;
+        sdb_file db;
+        uint64_t last_lsn = 999U;
+        uint64_t recovered_next_page = 0U;
+        uint64_t recovered_freelist = 999U;
+        bool replayed = true;
+
+        init_scenario_sb(&sb);
+        fill_identity_bytes(sb.file_id, (uint8_t)0xE8);
+        build_single_txn_wal(&sb, 3U);
+        mutate_single_txn_wal(variant);
+
+        open_empty_data_file(&db);
+        assert(
+            sdb_wal_recover_all(
+                wal_path, &db, &sb, NULL,
+                &last_lsn, &recovered_next_page, &recovered_freelist,
+                &replayed
+            ) == SDB_OK
+        );
+        if (variant < 3) {
+            /* Torn uncommitted remains: dropped, nothing replayed. */
+            assert(replayed == false);
+            assert(last_lsn == sb.checkpoint_lsn);
+            assert_page_untouched(&db, 3U);
+        } else {
+            /* Zero header, intact bound frames: replayed. */
+            assert(replayed == true);
+            assert(last_lsn == 1U);
+            assert_page_lsn(&db, 3U, 1U);
+        }
+        assert(sdb_file_close(&db) == SDB_OK);
+        (void)remove(wal_path);
+        (void)remove(db_path);
+    }
+    (void)puts(
+        "wal-mode recover: torn first append dropped, "
+        "zero-header intact frames replay (plaintext)"
+    );
+}
+
+/*
  * R1 Phần B — self-describing frames (WAL v5 current, v4 compatible).
  *
  * (f) The write path stamps a 24-byte v4 frame header
@@ -1630,6 +1728,7 @@ int main(void)
     test_recover_header_bad_magic_refused();
     test_recover_header_identity_replays_matching();
     test_recover_zero_hole_plaintext_refused();
+    test_recover_torn_first_append_plaintext_dropped();
     test_pager_wal_mode_multi_txn_round_trip();
     test_pager_read_through_wal_after_eviction();
     test_pager_auto_checkpoint_threshold();

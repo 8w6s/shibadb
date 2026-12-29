@@ -13,12 +13,35 @@ older bound formats:
   database `file_id`, so ownership remains verifiable when the separate
   64-byte header sector is torn.
 
-For plaintext databases an old zero-hole WAL, or a v3/v4 WAL whose identity
-header is torn, is rejected as `SDB_E_CORRUPT`: it carries no trustworthy
-database identity and replaying it could overwrite the wrong database.
-Encrypted legacy WALs may still use the unbound recovery path because every
-page must pass AEAD verification with the target database's data key before
-any frame is applied.
+For plaintext databases an unbound WAL whose first transaction is complete
+— an old zero-hole WAL, a foreign sidecar, a forgery, or a v3/v4 WAL whose
+identity header is torn — is rejected as `SDB_E_CORRUPT`: it carries no
+trustworthy database identity, replaying it could overwrite the wrong
+database, and silently clearing it could destroy another database's
+committed data. The one exception is an unbound WAL with no complete first
+transaction at all: those are the torn remains of this database's own first
+append after a checkpoint (header, frames, and commit-record share one
+`pwrite` + one `fsync`, so a crash mid-append can tear the header sector and
+the first frame together, before the transaction was ever commit-acked).
+Recovery drops those remains without replaying anything and the caller
+clears the WAL, exactly like a torn tail behind a bound header; refusing
+would brick the database over a transaction that never committed. A zeroed
+header slot with intact v5 frames still binds through the frame `file_id`
+and replays, like a torn header. Encrypted legacy WALs may still use the
+unbound recovery path because every page must pass AEAD verification with
+the target database's data key before any frame is applied.
+
+Residual trade-offs of the torn-remains exception: garbage or foreign WAL
+bytes whose first transaction is also torn are dropped and cleared instead
+of reported as `SDB_E_CORRUPT` — they are indistinguishable from this
+database's own crash remains, nothing is replayed so this database is never
+overwritten, and anyone who can write the `.wal` sidecar could already
+delete it. A v1/v2 WAL with a torn header and intact frames is dropped by
+`sdb_wal_recover_all` and then judged by the legacy `sdb_wal_recover`
+fallback as before (`SDB_E_CORRUPT` while its magic survives but the header
+CRC does not; cleared when the magic is torn too, since no identity remains
+verifiable). Torn-header v4 replay (no `file_id` in v4 frames) predates this
+exception and is unchanged.
 
 All integers are little-endian. Reserved bytes must be zero.
 
@@ -185,8 +208,11 @@ committed txn whose `txn_id > checkpoint_lsn`. The scanner:
 
 1. Reads the whole file (size-capped at 256 MiB), validates the identity
    header when present, and selects the frame layout from its version. A torn
-   v5 header may be recovered only when the self-describing frames carry the
-   matching `file_id`; unsafe unbound plaintext legacy tails are rejected.
+   or zeroed v5 header may be recovered only when the self-describing frames
+   carry the matching `file_id`. An unbound plaintext WAL is never replayed:
+   a complete first transaction is rejected as `SDB_E_CORRUPT`, while torn
+   remains with no complete first transaction (crash during the first
+   append) are dropped for the caller to clear.
 2. For v4/v5, reads the first frame's self-described `frame_count` to locate
    the commit record deterministically, then validates every frame index,
    count, transaction ID, and (for v5) `file_id`. The legacy v3 compatibility

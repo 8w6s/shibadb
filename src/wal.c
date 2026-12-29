@@ -1048,6 +1048,130 @@ static bool sdb_wal_first_txn_is_self_describing(
     return true;
 }
 
+/*
+ * Probe whether the first txn in an UNBOUND WAL is nevertheless complete:
+ * a CRC-valid commit-record sitting exactly where the frame layout says it
+ * must, whose frame_count matches that position and whose running-CRC
+ * matches the frames before it.
+ *
+ * This separates the two cases the plaintext identity gate used to conflate
+ * into SDB_E_CORRUPT:
+ *
+ *   - A complete first txn that is not bound to this database (foreign
+ *     sidecar, keyless forgery, pre-identity zero-hole legacy WAL). It may
+ *     hold another database's committed data, so it must be refused, never
+ *     silently cleared.
+ *   - No complete first txn at all: the torn remains of this database's own
+ *     first append after a checkpoint (one pwrite + one fsync for
+ *     header+frames+commit-record, so a crash mid-append means the txn was
+ *     never commit-acked). The header sector and the first frame can both
+ *     be torn, which destroys the identity and the self-describing proof
+ *     at once. Nothing here was ever committed and nothing is replayed, so
+ *     recovery drops the tail and the caller clears the WAL, exactly like
+ *     a torn tail behind a bound header. Refusing instead bricked the
+ *     plaintext database permanently.
+ *
+ * Both frame layouts a complete unbound txn can take are probed: v5
+ * self-describing frames WITHOUT the file_id check (a matching file_id
+ * would already have bound the WAL, so complete-here means the frames
+ * belong to a different database), and legacy 8-byte v3 frames (the
+ * pre-identity / zero-hole shape), where the txn length is unknown and
+ * candidate commit positions are probed like the legacy recovery scan.
+ * A v1/v2 single-txn WAL is deliberately not "complete" here: its 24-byte
+ * trailer is not a 44-byte commit-record, so recover_all drops it and the
+ * legacy sdb_wal_recover fallback keeps its historical verdict.
+ */
+static bool sdb_wal_unbound_first_txn_is_complete(
+    const uint8_t *buffer, size_t file_size, size_t page_size
+)
+{
+    const size_t cursor = SDB_WAL_HEADER_SIZE;
+    size_t remaining;
+
+    if (file_size <= cursor) {
+        return false;
+    }
+    remaining = file_size - cursor;
+
+    /* v5 self-describing shape, file_id deliberately unchecked. */
+    {
+        const size_t frame_size =
+            SDB_WAL_RECORD_HEADER_SIZE_V5 + page_size;
+        if (remaining >= frame_size + SDB_WAL_COMMIT_SIZE
+            && sdb_read_u32_le(
+                   buffer + cursor + SDB_WAL_FRAME_V4_FRAME_INDEX_OFFSET
+               ) == 0U) {
+            const size_t declared_count = (size_t)sdb_read_u32_le(
+                buffer + cursor + SDB_WAL_FRAME_V4_FRAME_COUNT_OFFSET
+            );
+            if (declared_count != 0U
+                && declared_count <= (size_t)SDB_WAL_MAX_RECORDS
+                && declared_count
+                    <= (remaining - SDB_WAL_COMMIT_SIZE) / frame_size) {
+                const uint8_t *commit_ptr =
+                    buffer + cursor + declared_count * frame_size;
+                sdb_wal_commit_rec rec;
+                uint32_t stored_running_crc = 0U;
+                if (memcmp(
+                        commit_ptr,
+                        sdb_wal_commit_magic,
+                        sizeof(sdb_wal_commit_magic)
+                    ) == 0
+                    && sdb_wal_decode_commit_rec(
+                           commit_ptr,
+                           SDB_WAL_COMMIT_SIZE,
+                           &rec,
+                           &stored_running_crc
+                       ) == SDB_OK
+                    && rec.frame_count == (uint32_t)declared_count
+                    && sdb_crc32(
+                           buffer + cursor, declared_count * frame_size
+                       ) == stored_running_crc) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    /* Legacy 8-byte v3 shape: probe candidate commit positions. */
+    {
+        const size_t frame_size = SDB_WAL_RECORD_HEADER_SIZE + page_size;
+        size_t max_frames;
+        size_t k;
+        if (remaining < frame_size + SDB_WAL_COMMIT_SIZE) {
+            return false;
+        }
+        max_frames = (remaining - SDB_WAL_COMMIT_SIZE) / frame_size;
+        if (max_frames > (size_t)SDB_WAL_MAX_RECORDS) {
+            max_frames = (size_t)SDB_WAL_MAX_RECORDS;
+        }
+        for (k = 1U; k <= max_frames; ++k) {
+            const uint8_t *commit_ptr = buffer + cursor + k * frame_size;
+            sdb_wal_commit_rec rec;
+            uint32_t stored_running_crc = 0U;
+            if (memcmp(
+                    commit_ptr,
+                    sdb_wal_commit_magic,
+                    sizeof(sdb_wal_commit_magic)
+                ) != 0
+                || sdb_wal_decode_commit_rec(
+                       commit_ptr,
+                       SDB_WAL_COMMIT_SIZE,
+                       &rec,
+                       &stored_running_crc
+                   ) != SDB_OK
+                || rec.frame_count != (uint32_t)k) {
+                continue;
+            }
+            if (sdb_crc32(buffer + cursor, k * frame_size)
+                == stored_running_crc) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 sdb_status sdb_wal_recover_all(
     const char *wal_path,
     sdb_file *database,
@@ -1253,12 +1377,42 @@ sdb_status sdb_wal_recover_all(
                 use_self_describing = true;
                 record_header_size = SDB_WAL_RECORD_HEADER_SIZE_V4;
             }
+        } else if (sdb_wal_first_txn_is_self_describing(
+                       buffer, file_size, page_size,
+                       SDB_WAL_RECORD_HEADER_SIZE_V5,
+                       superblock->file_id
+                   )) {
+            /*
+             * All-zero header slot (the header sector never reached disk)
+             * but intact v5 frames whose file_id matches this database:
+             * identity is fully present in the frames, so bind and replay
+             * exactly like the torn-header case above. Without this, a
+             * crash that zeroed only the header sector bricked a plaintext
+             * database whose committed txn was verifiably its own.
+             */
+            use_self_describing = true;
+            identity_bound = true;
+            record_header_size = SDB_WAL_RECORD_HEADER_SIZE_V5;
         }
     }
 
     if (!identity_bound && !use_self_describing && data_key == NULL) {
+        /*
+         * Unbound plaintext WAL. Never replay it, and never silently clear
+         * a COMPLETE first txn — that is a foreign sidecar / forgery /
+         * pre-identity legacy WAL and stays SDB_E_CORRUPT. But when no
+         * complete first txn exists, these are the torn remains of this
+         * database's own uncommitted first append (crash mid-pwrite,
+         * before the commit fsync): drop them and let the caller clear
+         * the WAL, like a torn tail behind a bound header. The encrypted
+         * path is unchanged: it falls through to the legacy scan and AEAD
+         * rejects forged frames there.
+         */
+        const bool complete = sdb_wal_unbound_first_txn_is_complete(
+            buffer, file_size, page_size
+        );
         free(buffer);
-        return SDB_E_CORRUPT;
+        return complete ? SDB_E_CORRUPT : SDB_OK;
     }
     if (use_self_describing) {
         frame_size = record_header_size + page_size;
